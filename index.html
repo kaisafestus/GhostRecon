@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GHOST RECON — OSINT Toolkit</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#060b14;--surface:#0c1422;--surface2:#111d30;--surface3:#162035;
+  --green:#00ff41;--green-dim:#00cc33;--amber:#f0b429;--red:#ff3344;--cyan:#00e5ff;
+  --text:#d0dae8;--muted:#4a6080;--border:#1a2a42;
+  --font-mono:'Share Tech Mono',monospace;--font-ui:'Rajdhani',sans-serif;--font-display:'Orbitron',sans-serif;
+  --radius:4px;
+}
+html{font-size:16px;scroll-behavior:smooth}
+body{
+  font-family:var(--font-ui);background:var(--bg);color:var(--text);
+  min-height:100vh;overflow-x:hidden;position:relative;
+}
+body::before{
+  content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,255,65,.015) 2px,rgba(0,255,65,.015) 4px),
+    radial-gradient(ellipse at 50% 0%,rgba(0,255,65,.06) 0%,transparent 60%);
+}
+body::after{
+  content:'';position:fixed;inset:0;z-index:9999;pointer-events:none;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.03) 0px,rgba(0,0,0,.03) 1px,transparent 1px,transparent 3px);
+}
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--muted)}
+
+/* === BOOT SEQUENCE === */
+#boot-overlay{
+  position:fixed;inset:0;z-index:10000;background:var(--bg);
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+  padding:10vw;transition:opacity .6s ease;
+}
+#boot-overlay.done{opacity:0;pointer-events:none}
+#boot-text{font-family:var(--font-mono);font-size:.85rem;color:var(--green);line-height:1.8;white-space:pre-wrap}
+#boot-text .cursor{display:inline-block;width:8px;height:14px;background:var(--green);animation:blink .5s step-end infinite;vertical-align:middle;margin-left:2px}
+@keyframes blink{50%{opacity:0}}
+
+/* === LAYOUT === */
+.app-wrap{position:relative;z-index:1;max-width:1100px;margin:0 auto;padding:12px 16px 80px}
+
+/* === HEADER === */
+.header{
+  display:flex;align-items:center;gap:16px;padding:16px 0 12px;
+  border-bottom:1px solid var(--border);margin-bottom:20px;flex-wrap:wrap;
+}
+.header-badge{
+  display:flex;align-items:center;gap:10px;
+}
+.badge-icon{
+  width:44px;height:44px;border:2px solid var(--green);border-radius:50%;
+  display:flex;align-items:center;justify-content:center;position:relative;
+}
+.badge-icon::after{
+  content:'';position:absolute;inset:-4px;border:1px solid rgba(0,255,65,.2);border-radius:50%;
+  animation:pulse-ring 2s ease-out infinite;
+}
+@keyframes pulse-ring{0%{transform:scale(1);opacity:.6}100%{transform:scale(1.3);opacity:0}}
+.badge-icon i{color:var(--green);font-size:1.2rem}
+.header-text h1{
+  font-family:var(--font-display);font-size:1.1rem;font-weight:700;
+  color:var(--green);letter-spacing:3px;text-transform:uppercase;line-height:1.2;
+}
+.header-text span{
+  font-family:var(--font-mono);font-size:.65rem;color:var(--muted);letter-spacing:1px;
+}
+.classified-stamp{
+  margin-left:auto;padding:4px 14px;border:2px solid var(--red);
+  font-family:var(--font-display);font-size:.7rem;font-weight:700;
+  color:var(--red);letter-spacing:3px;transform:rotate(-3deg);
+  text-transform:uppercase;opacity:.8;
+}
+
+/* === TABS === */
+.tabs{
+  display:flex;gap:4px;margin-bottom:20px;overflow-x:auto;padding-bottom:4px;
+  -webkit-overflow-scrolling:touch;scrollbar-width:none;
+}
+.tabs::-webkit-scrollbar{display:none}
+.tab-btn{
+  font-family:var(--font-ui);font-size:.85rem;font-weight:600;
+  padding:10px 18px;background:var(--surface);color:var(--muted);
+  border:1px solid var(--border);border-radius:var(--radius) var(--radius) 0 0;
+  cursor:pointer;white-space:nowrap;transition:all .2s;letter-spacing:.5px;
+  display:flex;align-items:center;gap:8px;
+}
+.tab-btn:hover{color:var(--text);background:var(--surface2)}
+.tab-btn.active{
+  color:var(--green);border-color:var(--green);border-bottom-color:var(--bg);
+  background:var(--surface2);text-shadow:0 0 10px rgba(0,255,65,.3);
+}
+.tab-btn i{font-size:.75rem}
+
+/* === PANELS === */
+.panel{display:none;animation:fadeSlide .3s ease}
+.panel.active{display:block}
+@keyframes fadeSlide{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+/* === COMMON COMPONENTS === */
+.section-title{
+  font-family:var(--font-display);font-size:.75rem;font-weight:700;
+  color:var(--amber);letter-spacing:2px;text-transform:uppercase;
+  margin-bottom:12px;display:flex;align-items:center;gap:8px;
+}
+.section-title::before{content:'▸';color:var(--green)}
+
+.input-row{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.input-field{
+  flex:1;min-width:200px;padding:12px 16px;
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  color:var(--text);font-family:var(--font-mono);font-size:1rem;
+  outline:none;transition:border-color .2s;
+}
+.input-field:focus{border-color:var(--green);box-shadow:0 0 0 1px rgba(0,255,65,.15)}
+.input-field::placeholder{color:var(--muted);font-size:.85rem}
+
+.btn{
+  padding:12px 24px;border:1px solid var(--green);border-radius:var(--radius);
+  background:rgba(0,255,65,.08);color:var(--green);
+  font-family:var(--font-ui);font-size:.9rem;font-weight:600;
+  cursor:pointer;letter-spacing:1px;text-transform:uppercase;
+  transition:all .2s;display:flex;align-items:center;gap:8px;white-space:nowrap;
+}
+.btn:hover{background:rgba(0,255,65,.15);box-shadow:0 0 15px rgba(0,255,65,.15)}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.btn-amber{border-color:var(--amber);color:var(--amber);background:rgba(240,180,41,.08)}
+.btn.btn-amber:hover{background:rgba(240,180,41,.15)}
+.btn.btn-cyan{border-color:var(--cyan);color:var(--cyan);background:rgba(0,229,255,.08)}
+.btn.btn-cyan:hover{background:rgba(0,229,255,.15)}
+
+.terminal-box{
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  padding:16px;font-family:var(--font-mono);font-size:.8rem;line-height:1.7;
+  overflow-x:auto;position:relative;min-height:60px;
+}
+.terminal-box::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,var(--green),transparent);
+}
+.terminal-box .line{margin-bottom:2px}
+.terminal-box .prompt{color:var(--green)}
+.terminal-box .info{color:var(--cyan)}
+.terminal-box .warn{color:var(--amber)}
+.terminal-box .err{color:var(--red)}
+.terminal-box .dim{color:var(--muted)}
+.terminal-box .val{color:#e8e8e8}
+
+/* === USERNAME RECON === */
+.platforms-grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));
+  gap:8px;margin-top:16px;
+}
+.platform-card{
+  display:flex;align-items:center;gap:12px;padding:10px 14px;
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  transition:all .3s;opacity:0;transform:translateY(10px);
+}
+.platform-card.revealed{opacity:1;transform:translateY(0)}
+.platform-card:hover{border-color:var(--green);background:var(--surface2)}
+.platform-card .p-icon{
+  width:32px;height:32px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:.85rem;flex-shrink:0;
+}
+.platform-card .p-info{flex:1;overflow:hidden}
+.platform-card .p-name{font-weight:600;font-size:.85rem;letter-spacing:.5px}
+.platform-card .p-url{
+  font-family:var(--font-mono);font-size:.65rem;color:var(--muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.platform-card .p-link{
+  color:var(--green);text-decoration:none;font-size:.8rem;
+  border:1px solid var(--green);padding:4px 10px;border-radius:var(--radius);
+  transition:all .2s;flex-shrink:0;
+}
+.platform-card .p-link:hover{background:rgba(0,255,65,.12)}
+
+/* === IMAGE INTEL === */
+.drop-zone{
+  border:2px dashed var(--border);border-radius:var(--radius);
+  padding:40px 20px;text-align:center;cursor:pointer;
+  transition:all .3s;position:relative;margin-bottom:16px;
+}
+.drop-zone:hover,.drop-zone.drag-over{
+  border-color:var(--green);background:rgba(0,255,65,.03);
+}
+.drop-zone i{font-size:2rem;color:var(--muted);margin-bottom:8px}
+.drop-zone p{color:var(--muted);font-size:.85rem}
+.drop-zone input{display:none}
+.img-preview{
+  max-width:200px;max-height:150px;border-radius:var(--radius);
+  border:1px solid var(--border);margin:12px auto;display:none;
+}
+
+/* === REVERSE SEARCH === */
+.search-engines{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));
+  gap:10px;margin-top:16px;
+}
+.engine-card{
+  padding:16px;background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);text-align:center;transition:all .3s;
+}
+.engine-card:hover{border-color:var(--cyan);background:var(--surface2)}
+.engine-card i{font-size:1.5rem;margin-bottom:8px;display:block}
+.engine-card .e-name{font-weight:600;font-size:.9rem;margin-bottom:4px}
+.engine-card .e-desc{font-size:.7rem;color:var(--muted);margin-bottom:10px}
+.engine-card a{
+  display:inline-block;padding:6px 16px;border:1px solid var(--cyan);
+  color:var(--cyan);border-radius:var(--radius);text-decoration:none;
+  font-size:.8rem;font-weight:600;transition:all .2s;
+}
+.engine-card a:hover{background:rgba(0,229,255,.12)}
+
+/* === AI ANALYZER === */
+.ai-output{
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  padding:20px;min-height:150px;position:relative;
+  font-family:var(--font-mono);font-size:.8rem;line-height:1.8;
+  white-space:pre-wrap;word-wrap:break-word;
+}
+.ai-output::before{
+  content:'INTEL BRIEFING';position:absolute;top:8px;right:12px;
+  font-family:var(--font-display);font-size:.55rem;color:var(--amber);
+  letter-spacing:2px;opacity:.6;
+}
+.ai-output .typing-cursor{
+  display:inline-block;width:7px;height:13px;background:var(--green);
+  animation:blink .5s step-end infinite;vertical-align:middle;
+}
+textarea.input-field{
+  resize:vertical;min-height:100px;line-height:1.5;
+}
+
+/* === STATUS BAR === */
+.status-bar{
+  position:fixed;bottom:0;left:0;right:0;z-index:100;
+  background:var(--surface);border-top:1px solid var(--border);
+  padding:6px 16px;display:flex;align-items:center;gap:16px;
+  font-family:var(--font-mono);font-size:.65rem;color:var(--muted);
+  overflow-x:auto;white-space:nowrap;
+}
+.status-dot{
+  width:6px;height:6px;border-radius:50%;background:var(--green);
+  box-shadow:0 0 6px var(--green);animation:blink 2s ease infinite;
+  flex-shrink:0;
+}
+.status-bar span{flex-shrink:0}
+
+/* === LOADING SPINNER === */
+.scan-anim{display:none;margin:16px 0}
+.scan-anim.active{display:flex;align-items:center;gap:10px}
+.scan-bar{
+  flex:1;height:4px;background:var(--surface);border-radius:2px;overflow:hidden;
+}
+.scan-bar-inner{
+  height:100%;width:0;background:linear-gradient(90deg,var(--green),var(--cyan));
+  border-radius:2px;transition:width .3s;
+}
+.scan-label{
+  font-family:var(--font-mono);font-size:.75rem;color:var(--green);white-space:nowrap;
+}
+
+/* === RESPONSIVE === */
+@media(max-width:600px){
+  .app-wrap{padding:8px 10px 80px}
+  .header{gap:10px;padding:12px 0 10px}
+  .header-text h1{font-size:.9rem;letter-spacing:2px}
+  .classified-stamp{display:none}
+  .tab-btn{padding:8px 12px;font-size:.8rem}
+  .platforms-grid{grid-template-columns:1fr}
+  .search-engines{grid-template-columns:1fr}
+  .input-row{flex-direction:column}
+  .btn{width:100%;justify-content:center}
+}
+
+/* === DARK/LIGHT (always dark, but support class) === */
+.dark body{background:var(--bg)}
+</style>
+</head>
+<body>
+
+<!-- BOOT SEQUENCE -->
+<div id="boot-overlay">
+  <div id="boot-text"></div>
+</div>
+
+<!-- MAIN APP -->
+<div class="app-wrap">
+
+  <!-- HEADER -->
+  <header class="header">
+    <div class="header-badge">
+      <div class="badge-icon"><i class="fas fa-ghost"></i></div>
+      <div class="header-text">
+        <h1>Ghost Recon</h1>
+        <span>OPEN SOURCE INTELLIGENCE TOOLKIT v2.4.1</span>
+      </div>
+    </div>
+    <div class="classified-stamp">TOP SECRET</div>
+  </header>
+
+  <!-- TABS -->
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="recon" role="tab"><i class="fas fa-crosshairs"></i> Username Recon</button>
+    <button class="tab-btn" data-tab="image" role="tab"><i class="fas fa-fingerprint"></i> Image Intel</button>
+    <button class="tab-btn" data-tab="reverse" role="tab"><i class="fas fa-satellite-dish"></i> Reverse Search</button>
+    <button class="tab-btn" data-tab="analyze" role="tab"><i class="fas fa-robot"></i> AI Analyzer</button>
+  </nav>
+
+  <!-- ==================== TAB 1: USERNAME RECON ==================== -->
+  <section class="panel active" id="panel-recon">
+    <div class="section-title">Target Username Enumeration</div>
+    <div class="input-row">
+      <input type="text" class="input-field" id="username-input" placeholder="Enter target username..." autocomplete="off" spellcheck="false">
+      <button class="btn" id="scan-btn" onclick="startUsernameScan()"><i class="fas fa-radar"></i> Scan</button>
+    </div>
+    <div class="scan-anim" id="recon-scan">
+      <div class="scan-bar"><div class="scan-bar-inner" id="recon-bar"></div></div>
+      <div class="scan-label" id="recon-label">Scanning...</div>
+    </div>
+    <div id="recon-terminal" class="terminal-box" style="display:none"></div>
+    <div class="platforms-grid" id="platforms-grid"></div>
+  </section>
+
+  <!-- ==================== TAB 2: IMAGE INTEL ==================== -->
+  <section class="panel" id="panel-image">
+    <div class="section-title">Image Metadata Extraction</div>
+    <div class="drop-zone" id="exif-drop">
+      <i class="fas fa-cloud-upload-alt"></i>
+      <p>Drop an image here or click to upload</p>
+      <p style="font-size:.7rem;color:var(--muted);margin-top:4px">JPEG / PNG / WebP — EXIF data will be extracted locally</p>
+      <img class="img-preview" id="exif-preview" alt="preview">
+      <input type="file" id="exif-file" accept="image/*">
+    </div>
+    <div id="exif-terminal" class="terminal-box" style="display:none"></div>
+  </section>
+
+  <!-- ==================== TAB 3: REVERSE IMAGE SEARCH ==================== -->
+  <section class="panel" id="panel-reverse">
+    <div class="section-title">Reverse Image Search Hub</div>
+    <div class="drop-zone" id="reverse-drop">
+      <i class="fas fa-search-location"></i>
+      <p>Drop an image to prepare for reverse search</p>
+      <p style="font-size:.7rem;color:var(--muted);margin-top:4px">Image will be loaded locally — use the links below to search each engine</p>
+      <img class="img-preview" id="reverse-preview" alt="preview">
+      <input type="file" id="reverse-file" accept="image/*">
+    </div>
+    <div class="terminal-box" style="margin-bottom:16px">
+      <div class="line"><span class="prompt">[INFO]</span> <span class="val">Upload your image above, then click each engine below.</span></div>
+      <div class="line"><span class="prompt">[INFO]</span> <span class="val">Each link opens the engine's upload page in a new tab.</span></div>
+      <div class="line"><span class="prompt">[INFO]</span> <span class="val">Simply upload/paste the same image on each engine to search.</span></div>
+      <div class="line"><span class="prompt">[TIP]</span> <span class="warn">Yandex is often best for finding faces. TinEye is best for exact matches.</span></div>
+    </div>
+    <div class="search-engines" id="search-engines"></div>
+  </section>
+
+  <!-- ==================== TAB 4: AI ANALYZER ==================== -->
+  <section class="panel" id="panel-analyze">
+    <div class="section-title">AI-Powered Profile Intelligence</div>
+    <div class="input-row">
+      <input type="text" class="input-field" id="ai-username" placeholder="Username (optional)..." style="max-width:250px">
+    </div>
+    <textarea class="input-field" id="ai-bio" placeholder="Paste profile bio, about text, or any suspicious text here for analysis..."></textarea>
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-amber" onclick="runAIAnalysis('catfish')"><i class="fas fa-fish"></i> Catfish Check</button>
+      <button class="btn btn-cyan" onclick="runAIAnalysis('osint')"><i class="fas fa-search"></i> OSINT Tips</button>
+      <button class="btn" onclick="runAIAnalysis('pattern')"><i class="fas fa-project-diagram"></i> Username Intel</button>
+    </div>
+    <div style="margin-top:16px">
+      <div class="ai-output" id="ai-output">
+        <span class="dim">[ Awaiting mission parameters... ]</span>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<!-- STATUS BAR -->
+<div class="status-bar">
+  <div class="status-dot"></div>
+  <span>SYSTEM ONLINE</span>
+  <span>|</span>
+  <span id="status-clock"></span>
+  <span>|</span>
+  <span>ENCRYPTION: AES-256</span>
+  <span>|</span>
+  <span>NODE: GHOST-<span id="status-node"></span></span>
+</div>
+
+<script>
+/* ===================================================================
+   GHOST RECON — OSINT TOOLKIT
+   =================================================================== */
+
+/* --- Dark mode detection --- */
+if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+  document.documentElement.classList.add('dark');
+}
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(event) {
+  if (event.matches) {
+    document.documentElement.classList.add('dark');
+  } else {
+    document.documentElement.classList.remove('dark');
+  }
+});
+
+/* ===========================
+   BOOT SEQUENCE
+   =========================== */
+const bootLines = [
+  '> Initializing GHOST RECON v2.4.1...',
+  '> Loading cryptographic modules.......... OK',
+  '> Establishing secure channel............ OK',
+  '> OSINT engines online................... OK',
+  '> Metadata parsers loaded................ OK',
+  '> AI analysis module ready............... OK',
+  '> System operational. Welcome, Operator.',
+  ''
+];
+
+(function runBoot() {
+  var overlay = document.getElementById('boot-overlay');
+  var textEl = document.getElementById('boot-text');
+  var lineIdx = 0;
+  var charIdx = 0;
+  var currentText = '';
+
+  function typeNext() {
+    if (lineIdx >= bootLines.length) {
+      setTimeout(function() { overlay.classList.add('done'); }, 400);
+      setTimeout(function() { overlay.style.display = 'none'; }, 1100);
+      return;
+    }
+    var line = bootLines[lineIdx];
+    if (charIdx <= line.length) {
+      currentText = buildText(lineIdx, charIdx);
+      textEl.innerHTML = currentText + '<span class="cursor"></span>';
+      charIdx++;
+      setTimeout(typeNext, line.indexOf('...') >= 0 && charIdx > line.indexOf('...') ? 8 : 18);
+    } else {
+      currentText += '\n';
+      lineIdx++;
+      charIdx = 0;
+      setTimeout(typeNext, 100);
+    }
+  }
+
+  function buildText(li, ci) {
+    var t = '';
+    for (var i = 0; i < li; i++) { t += bootLines[i] + '\n'; }
+    t += bootLines[li].substring(0, ci);
+    return t;
+  }
+
+  typeNext();
+})();
+
+/* ===========================
+   TAB NAVIGATION
+   =========================== */
+document.querySelectorAll('.tab-btn').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    document.querySelectorAll('.tab-btn').forEach(function(b) { b.classList.remove('active'); });
+    document.querySelectorAll('.panel').forEach(function(p) { p.classList.remove('active'); });
+    btn.classList.add('active');
+    document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+/* ===========================
+   STATUS BAR CLOCK
+   =========================== */
+function updateClock() {
+  var now = new Date();
+  var h = String(now.getUTCHours()).padStart(2, '0');
+  var m = String(now.getUTCMinutes()).padStart(2, '0');
+  var s = String(now.getUTCSeconds()).padStart(2, '0');
+  document.getElementById('status-clock').textContent = 'UTC ' + h + ':' + m + ':' + s;
+}
+updateClock();
+setInterval(updateClock, 1000);
+document.getElementById('status-node').textContent = Math.random().toString(36).substring(2, 8).toUpperCase();
+
+/* ===========================
+   PLATFORM DATABASE
+   =========================== */
+var PLATFORMS = [
+  { name:'Twitter / X', icon:'fa-brands fa-x-twitter', color:'#1da1f2', url:'https://twitter.com/{u}' },
+  { name:'Instagram', icon:'fa-brands fa-instagram', color:'#e1306c', url:'https://instagram.com/{u}' },
+  { name:'Facebook', icon:'fa-brands fa-facebook-f', color:'#1877f2', url:'https://facebook.com/{u}' },
+  { name:'TikTok', icon:'fa-brands fa-tiktok', color:'#ff0050', url:'https://tiktok.com/@{u}' },
+  { name:'Reddit', icon:'fa-brands fa-reddit-alien', color:'#ff4500', url:'https://reddit.com/user/{u}' },
+  { name:'GitHub', icon:'fa-brands fa-github', color:'#8b949e', url:'https://github.com/{u}' },
+  { name:'LinkedIn', icon:'fa-brands fa-linkedin-in', color:'#0a66c2', url:'https://linkedin.com/in/{u}' },
+  { name:'YouTube', icon:'fa-brands fa-youtube', color:'#ff0000', url:'https://youtube.com/@{u}' },
+  { name:'Pinterest', icon:'fa-brands fa-pinterest-p', color:'#e60023', url:'https://pinterest.com/{u}' },
+  { name:'Twitch', icon:'fa-brands fa-twitch', color:'#9146ff', url:'https://twitch.tv/{u}' },
+  { name:'Telegram', icon:'fa-brands fa-telegram', color:'#26a5e4', url:'https://t.me/{u}' },
+  { name:'Snapchat', icon:'fa-brands fa-snapchat', color:'#fffc00', url:'https://snapchat.com/add/{u}' },
+  { name:'Medium', icon:'fa-brands fa-medium', color:'#00ab6c', url:'https://medium.com/@{u}' },
+  { name:'Tumblr', icon:'fa-brands fa-tumblr', color:'#35465c', url:'https://{u}.tumblr.com' },
+  { name:'SoundCloud', icon:'fa-brands fa-soundcloud', color:'#ff5500', url:'https://soundcloud.com/{u}' },
+  { name:'Spotify', icon:'fa-brands fa-spotify', color:'#1db954', url:'https://open.spotify.com/user/{u}' },
+  { name:'Steam', icon:'fa-brands fa-steam', color:'#1b2838', url:'https://steamcommunity.com/id/{u}' },
+  { name:'DeviantArt', icon:'fa-brands fa-deviantart', color:'#05cc47', url:'https://deviantart.com/{u}' },
+  { name:'Flickr', icon:'fa-brands fa-flickr', color:'#0063dc', url:'https://flickr.com/people/{u}' },
+  { name:'Vimeo', icon:'fa-brands fa-vimeo-v', color:'#1ab7ea', url:'https://vimeo.com/{u}' },
+  { name:'Mastodon', icon:'fa-brands fa-mastodon', color:'#6364ff', url:'https://mastodon.social/@{u}' },
+  { name:'Keybase', icon:'fa-solid fa-key', color:'#ff6f21', url:'https://keybase.io/{u}' },
+  { name:'Gravatar', icon:'fa-solid fa-user-circle', color:'#1e8cbe', url:'https://gravatar.com/{u}' },
+  { name:'HackerNews', icon:'fa-brands fa-hacker-news', color:'#ff6600', url:'https://news.ycombinator.com/user?id={u}' },
+];
+
+/* ===========================
+   USERNAME RECON
+   =========================== */
+function startUsernameScan() {
+  var input = document.getElementById('username-input');
+  var username = input.value.trim();
+  if (!username) { shakeElement(input); return; }
+
+  var grid = document.getElementById('platforms-grid');
+  var scanAnim = document.getElementById('recon-scan');
+  var scanBar = document.getElementById('recon-bar');
+  var scanLabel = document.getElementById('recon-label');
+  var terminal = document.getElementById('recon-terminal');
+
+  grid.innerHTML = '';
+  terminal.style.display = 'block';
+  terminal.innerHTML =
+    '<div class="line"><span class="prompt">[RECON]</span> Target username: <span class="val">' + escHtml(username) + '</span></div>' +
+    '<div class="line"><span class="prompt">[RECON]</span> Enumerating <span class="info">' + PLATFORMS.length + '</span> platforms...</div>';
+
+  scanAnim.classList.add('active');
+  scanBar.style.width = '0%';
+  document.getElementById('scan-btn').disabled = true;
+
+  var idx = 0;
+  function revealNext() {
+    if (idx >= PLATFORMS.length) {
+      scanAnim.classList.remove('active');
+      terminal.innerHTML +=
+        '<div class="line"><span class="prompt">[DONE]</span> <span class="info">Scan complete.</span> ' + PLATFORMS.length + ' potential profiles identified.</div>' +
+        '<div class="line dim">Click "CHECK" to open each profile in a new tab.</div>';
+      document.getElementById('scan-btn').disabled = false;
+      return;
+    }
+
+    var p = PLATFORMS[idx];
+    var profileUrl = p.url.replace('{u}', encodeURIComponent(username));
+    var pct = Math.round(((idx + 1) / PLATFORMS.length) * 100);
+    scanBar.style.width = pct + '%';
+    scanLabel.textContent = 'Scanning ' + p.name + '... ' + pct + '%';
+
+    var card = document.createElement('div');
+    card.className = 'platform-card';
+    card.innerHTML =
+      '<div class="p-icon" style="background:' + p.color + '22;color:' + p.color + '"><i class="' + p.icon + '"></i></div>' +
+      '<div class="p-info"><div class="p-name">' + p.name + '</div><div class="p-url">' + escHtml(profileUrl) + '</div></div>' +
+      '<a href="' + escHtml(profileUrl) + '" target="_blank" rel="noopener" class="p-link">CHECK</a>';
+    grid.appendChild(card);
+
+    setTimeout(function() { card.classList.add('revealed'); }, 30);
+    idx++;
+    setTimeout(revealNext, 60);
+  }
+  revealNext();
+}
+
+document.getElementById('username-input').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') startUsernameScan();
+});
+
+/* ===========================
+   EXIF / METADATA PARSER
+   =========================== */
+var exifDropZone = document.getElementById('exif-drop');
+var exifFileInput = document.getElementById('exif-file');
+
+exifDropZone.addEventListener('click', function() { exifFileInput.click(); });
+exifDropZone.addEventListener('dragover', function(e) { e.preventDefault(); exifDropZone.classList.add('drag-over'); });
+exifDropZone.addEventListener('dragleave', function() { exifDropZone.classList.remove('drag-over'); });
+exifDropZone.addEventListener('drop', function(e) {
+  e.preventDefault(); exifDropZone.classList.remove('drag-over');
+  if (e.dataTransfer.files.length) processExifFile(e.dataTransfer.files[0]);
+});
+exifFileInput.addEventListener('change', function() {
+  if (exifFileInput.files.length) processExifFile(exifFileInput.files[0]);
+});
+
+function processExifFile(file) {
+  if (!file.type.match(/image\/.*/)) return;
+  var preview = document.getElementById('exif-preview');
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    preview.src = e.target.result;
+    preview.style.display = 'block';
+  };
+  reader.readAsDataURL(file);
+
+  var bufReader = new FileReader();
+  bufReader.onload = function(e) {
+    var result = parseExif(e.target.result);
+    displayExifData(file, result);
+  };
+  bufReader.readAsArrayBuffer(file);
+}
+
+function parseExif(buffer) {
+  var dv = new DataView(buffer);
+  var tags = {};
+  if (dv.getUint16(0) !== 0xFFD8) return { error: 'Not a valid JPEG file' };
+
+  var offset = 2;
+  while (offset < dv.byteLength - 1) {
+    var marker = dv.getUint16(offset);
+    if (marker === 0xFFE1) {
+      return parseExifBlock(dv, offset + 4);
+    }
+    if ((marker & 0xFF00) !== 0xFF00) break;
+    var segLen = dv.getUint16(offset + 2);
+    offset += 2 + segLen;
+  }
+  return { error: 'No EXIF data found in this image' };
+}
+
+function parseExifBlock(dv, start) {
+  if (getString(dv, start, 4) !== 'Exif') return { error: 'Invalid EXIF header' };
+  var tiffStart = start + 6;
+  var byteOrder = dv.getUint16(tiffStart);
+  var le = byteOrder === 0x4949;
+  var ifdOffset = readU32(dv, tiffStart + 4, le);
+  var tags = {};
+  var exifTags = {};
+  var gpsTags = {};
+
+  parseIFD(dv, tiffStart, tiffStart + ifdOffset, le, tags);
+
+  if (tags[0x8769]) {
+    parseIFD(dv, tiffStart, tiffStart + tags[0x8769], le, exifTags);
+  }
+  if (tags[0x8825]) {
+    parseIFD(dv, tiffStart, tiffStart + tags[0x8825], le, gpsTags);
+  }
+
+  return { ifd0: tags, exif: exifTags, gps: gpsTags };
+}
+
+function parseIFD(dv, tiffStart, ifdStart, le, out) {
+  if (ifdStart + 2 > dv.byteLength) return;
+  var count = readU16(dv, ifdStart, le);
+  for (var i = 0; i < count; i++) {
+    var entryOff = ifdStart + 2 + i * 12;
+    if (entryOff + 12 > dv.byteLength) break;
+    var tag = readU16(dv, entryOff, le);
+    var type = readU16(dv, entryOff + 2, le);
+    var num = readU32(dv, entryOff + 4, le);
+    var valOff = entryOff + 8;
+    var totalBytes = num * typeSizes(type);
+    if (totalBytes > 4) {
+      valOff = tiffStart + readU32(dv, entryOff + 8, le);
+    }
+    out[tag] = readTagValue(dv, type, num, valOff, le);
+  }
+}
+
+function typeSizes(t){var s=[0,1,1,2,4,8,1,1,2,4,8,4,8];return s[t]||1}
+
+function readTagValue(dv, type, count, off, le) {
+  if (off + count * typeSizes(type) > dv.byteLength) return null;
+  if (type === 2) { return getString(dv, off, count).replace(/\0+$/, ''); }
+  if (type === 3) { return count === 1 ? readU16(dv, off, le) : readMulti(dv, count, off, le, readU16, 2); }
+  if (type === 4) { return count === 1 ? readU32(dv, off, le) : readMulti(dv, count, off, le, readU32, 4); }
+  if (type === 5) {
+    if (count === 1) return readU32(dv, off, le) / (readU32(dv, off + 4, le) || 1);
+    var arr = [];
+    for (var i = 0; i < count; i++) {
+      arr.push(readU32(dv, off + i * 8, le) / (readU32(dv, off + i * 8 + 4, le) || 1));
+    }
+    return arr;
+  }
+  if (type === 10) {
+    if (count === 1) return readS32(dv, off, le) / (readS32(dv, off + 4, le) || 1);
+    var arr2 = [];
+    for (var j = 0; j < count; j++) {
+      arr2.push(readS32(dv, off + j * 8, le) / (readS32(dv, off + j * 8 + 4, le) || 1));
+    }
+    return arr2;
+  }
+  if (type === 7) { return count <= 4 ? dv.getUint8(off) : '[binary data]'; }
+  return null;
+}
+
+function readMulti(dv,c,o,le,fn,sz){var a=[];for(var i=0;i<c;i++){a.push(fn(dv,o+i*sz,le))}return a}
+function readU16(dv,o,le){return dv.getUint16(o,le)}
+function readU32(dv,o,le){return dv.getUint32(o,le)}
+function readS32(dv,o,le){return dv.getInt32(o,le)}
+function getString(dv,o,n){var s='';for(var i=0;i<n&&o+i<dv.byteLength;i++){var c=dv.getUint8(o+i);if(c===0)break;s+=String.fromCharCode(c)}return s}
+
+function displayExifData(file, result) {
+  var term = document.getElementById('exif-terminal');
+  term.style.display = 'block';
+  var lines = [];
+
+  lines.push('<div class="line"><span class="prompt">╔══════════════════════════════════════════╗</span></div>');
+  lines.push('<div class="line"><span class="prompt">║  IMAGE INTELLIGENCE REPORT               ║</span></div>');
+  lines.push('<div class="line"><span class="prompt">╚══════════════════════════════════════════╝</span></div>');
+  lines.push('<div class="line">&nbsp;</div>');
+
+  lines.push('<div class="line"><span class="info">[FILE]</span> Name: <span class="val">' + escHtml(file.name) + '</span></div>');
+  lines.push('<div class="line"><span class="info">[FILE]</span> Size: <span class="val">' + formatBytes(file.size) + '</span></div>');
+  lines.push('<div class="line"><span class="info">[FILE]</span> Type: <span class="val">' + escHtml(file.type) + '</span></div>');
+  lines.push('<div class="line"><span class="info">[FILE]</span> Last Modified: <span class="val">' + new Date(file.lastModified).toISOString() + '</span></div>');
+  lines.push('<div class="line">&nbsp;</div>');
+
+  if (result.error) {
+    lines.push('<div class="line"><span class="warn">[WARN]</span> ' + escHtml(result.error) + '</div>');
+    lines.push('<div class="line dim">This image may have had EXIF data stripped (common with social media uploads).</div>');
+    term.innerHTML = lines.join('');
+    return;
+  }
+
+  var ifd = result.ifd0 || {};
+  var exif = result.exif || {};
+  var gps = result.gps || {};
+
+  var TAG_NAMES = {
+    0x010F:'Camera Make', 0x0110:'Camera Model', 0x0112:'Orientation',
+    0x011A:'X Resolution', 0x011B:'Y Resolution', 0x0131:'Software',
+    0x0132:'Date/Time', 0x013B:'Artist', 0x8298:'Copyright'
+  };
+  var EXIF_NAMES = {
+    0x829A:'Exposure Time', 0x829D:'F-Number', 0x8827:'ISO Speed',
+    0x9000:'EXIF Version', 0x9003:'Date Original', 0x9004:'Date Digitized',
+    0x9204:'Exposure Bias', 0x9207:'Metering Mode', 0x9209:'Flash',
+    0x920A:'Focal Length', 0xA001:'Color Space', 0xA002:'Pixel Width',
+    0xA003:'Pixel Height', 0xA405:'Focal Length (35mm)', 0xA420:'Image Unique ID'
+  };
+
+  lines.push('<div class="line"><span class="prompt">[CAMERA DATA]</span></div>');
+  var hasCameraData = false;
+  Object.keys(TAG_NAMES).forEach(function(k) {
+    var tag = parseInt(k);
+    if (ifd[tag] !== undefined && ifd[tag] !== null) {
+      lines.push('<div class="line">  ' + TAG_NAMES[tag] + ': <span class="val">' + escHtml(String(ifd[tag])) + '</span></div>');
+      hasCameraData = true;
+    }
+  });
+  if (!hasCameraData) lines.push('<div class="line dim">  No camera data found</div>');
+  lines.push('<div class="line">&nbsp;</div>');
+
+  lines.push('<div class="line"><span class="prompt">[EXIF DATA]</span></div>');
+  var hasExif = false;
+  Object.keys(EXIF_NAMES).forEach(function(k) {
+    var tag = parseInt(k);
+    if (exif[tag] !== undefined && exif[tag] !== null) {
+      var val = exif[tag];
+      if (tag === 0x829A && typeof val === 'number') val = val < 1 ? '1/' + Math.round(1/val) + 's' : val + 's';
+      if (tag === 0x829D && typeof val === 'number') val = 'f/' + val.toFixed(1);
+      if (tag === 0x920A && typeof val === 'number') val = val.toFixed(1) + 'mm';
+      lines.push('<div class="line">  ' + EXIF_NAMES[tag] + ': <span class="val">' + escHtml(String(val)) + '</span></div>');
+      hasExif = true;
+    }
+  });
+  if (!hasExif) lines.push('<div class="line dim">  No detailed EXIF data found</div>');
+  lines.push('<div class="line">&nbsp;</div>');
+
+  /* GPS */
+  lines.push('<div class="line"><span class="prompt">[GPS INTELLIGENCE]</span></div>');
+  if (gps[2] && gps[4]) {
+    var lat = dmsToDecimal(gps[2], gps[1]);
+    var lng = dmsToDecimal(gps[4], gps[3]);
+    lines.push('<div class="line">  <span class="warn">⚠ GPS COORDINATES FOUND!</span></div>');
+    lines.push('<div class="line">  Latitude:  <span class="val">' + lat.toFixed(6) + '</span></div>');
+    lines.push('<div class="line">  Longitude: <span class="val">' + lng.toFixed(6) + '</span></div>');
+    lines.push('<div class="line">  <a href="https://www.google.com/maps?q=' + lat + ',' + lng + '" target="_blank" rel="noopener" style="color:var(--cyan)">📍 View on Google Maps</a></div>');
+    if (gps[5] !== undefined) lines.push('<div class="line">  Altitude: <span class="val">' + (gps[6] || 'N/A') + 'm ' + (gps[5] === 0 ? '(above sea level)' : '(below sea level)') + '</span></div>');
+  } else {
+    lines.push('<div class="line dim">  No GPS data embedded — location cannot be determined.</div>');
+    lines.push('<div class="line dim">  (Most social platforms strip GPS data on upload)</div>');
+  }
+
+  term.innerHTML = lines.join('');
+}
+
+function dmsToDecimal(dms, ref) {
+  if (Array.isArray(dms) && dms.length >= 3) {
+    var dec = dms[0] + dms[1] / 60 + dms[2] / 3600;
+    if (ref === 'S' || ref === 'W') dec = -dec;
+    return dec;
+  }
+  return 0;
+}
+
+function formatBytes(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+  return (b / 1048576).toFixed(1) + ' MB';
+}
+
+/* ===========================
+   REVERSE IMAGE SEARCH
+   =========================== */
+var ENGINES = [
+  { name:'Google Lens', icon:'fa-brands fa-google', color:'#4285f4', url:'https://lens.google.com/', desc:'Best for general reverse search' },
+  { name:'TinEye', icon:'fa-solid fa-eye', color:'#0bbfbf', url:'https://tineye.com/', desc:'Best for finding exact image matches' },
+  { name:'Yandex Images', icon:'fa-brands fa-yandex-international', color:'#ff0000', url:'https://yandex.com/images/', desc:'Excellent for finding people & faces' },
+  { name:'Bing Visual', icon:'fa-brands fa-microsoft', color:'#00a4ef', url:'https://www.bing.com/images/', desc:'Good alternative visual search' },
+  { name:'SauceNAO', icon:'fa-solid fa-palette', color:'#8e44ad', url:'https://saucenao.com/', desc:'Best for anime/illustration sources' },
+  { name:'PimEyes', icon:'fa-solid fa-user-secret', color:'#e74c3c', url:'https://pimeyes.com/', desc:'Facial recognition search engine' },
+];
+
+(function renderEngines() {
+  var container = document.getElementById('search-engines');
+  ENGINES.forEach(function(eng) {
+    var card = document.createElement('div');
+    card.className = 'engine-card';
+    card.innerHTML =
+      '<i class="' + eng.icon + '" style="color:' + eng.color + '"></i>' +
+      '<div class="e-name">' + eng.name + '</div>' +
+      '<div class="e-desc">' + eng.desc + '</div>' +
+      '<a href="' + eng.url + '" target="_blank" rel="noopener"><i class="fas fa-external-link-alt"></i> Open</a>';
+    container.appendChild(card);
+  });
+})();
+
+/* Reverse drop zone */
+var revDropZone = document.getElementById('reverse-drop');
+var revFileInput = document.getElementById('reverse-file');
+revDropZone.addEventListener('click', function() { revFileInput.click(); });
+revDropZone.addEventListener('dragover', function(e) { e.preventDefault(); revDropZone.classList.add('drag-over'); });
+revDropZone.addEventListener('dragleave', function() { revDropZone.classList.remove('drag-over'); });
+revDropZone.addEventListener('drop', function(e) {
+  e.preventDefault(); revDropZone.classList.remove('drag-over');
+  if (e.dataTransfer.files.length) showReversePreview(e.dataTransfer.files[0]);
+});
+revFileInput.addEventListener('change', function() {
+  if (revFileInput.files.length) showReversePreview(revFileInput.files[0]);
+});
+
+function showReversePreview(file) {
+  if (!file.type.match(/image\/.*/)) return;
+  var preview = document.getElementById('reverse-preview');
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    preview.src = e.target.result;
+    preview.style.display = 'block';
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ===========================
+   AI ANALYZER (Poe API)
+   =========================== */
+function runAIAnalysis(mode) {
+  var username = document.getElementById('ai-username').value.trim();
+  var bio = document.getElementById('ai-bio').value.trim();
+  var output = document.getElementById('ai-output');
+
+  if (!username && !bio) {
+    shakeElement(document.getElementById('ai-bio'));
+    return;
+  }
+
+  var promptText = '';
+  if (mode === 'catfish') {
+    promptText = 'You are an OSINT analyst. Analyze the following profile for catfish red flags. ' +
+      'Look for: inconsistencies, generic phrases, stolen bio patterns, fake-sounding details, ' +
+      'love-bombing language, urgency tactics, and anything suspicious. ' +
+      'Rate the catfish risk as LOW / MEDIUM / HIGH with reasoning. Be concise and use bullet points.\n\n';
+    if (username) promptText += 'Username: ' + username + '\n';
+    if (bio) promptText += 'Profile text:\n' + bio + '\n';
+  } else if (mode === 'osint') {
+    promptText = 'You are an OSINT specialist. Given the following profile information, provide actionable ' +
+      'open-source intelligence gathering tips. Suggest specific techniques and tools to verify this person\'s identity. ' +
+      'Focus on: reverse image search strategies, username correlation, social media cross-referencing, ' +
+      'and public records. Be concise and use bullet points.\n\n';
+    if (username) promptText += 'Username: ' + username + '\n';
+    if (bio) promptText += 'Profile text:\n' + bio + '\n';
+  } else {
+    promptText = 'You are a username intelligence analyst. Analyze this username and provide: ' +
+      '1) Possible name/word patterns in the username 2) Likely demographics or interests inferred ' +
+      '3) Variations to search for (common substitutions, appended numbers) ' +
+      '4) Which platforms to prioritize searching. Be concise and use bullet points.\n\n' +
+      'Username: ' + (username || bio) + '\n';
+  }
+
+  output.innerHTML = '<span class="dim">[ Connecting to AI analysis module... ]</span><span class="typing-cursor"></span>';
+
+  if (!window.Poe) {
+    output.innerHTML = '<span class="err">[ERROR]</span> Poe Embed API not available. This feature requires running inside the Poe platform.';
+    return;
+  }
+
+  var handlerName = 'ai-analysis-' + Date.now();
+
+  window.Poe.registerHandler(handlerName, function(result) {
+    var msg = result.responses[0];
+    if (!msg) return;
+
+    if (msg.status === 'error') {
+      output.innerHTML = '<span class="err">[ERROR]</span> ' + escHtml(msg.statusText || 'Analysis failed.');
+    } else if (msg.status === 'incomplete') {
+      output.innerHTML = formatAIContent(msg.content) + '<span class="typing-cursor"></span>';
+    } else if (msg.status === 'complete') {
+      output.innerHTML = formatAIContent(msg.content);
+    }
+  });
+
+  window.Poe.sendUserMessage('@Claude-Sonnet-4.5 ' + promptText, {
+    handler: handlerName,
+    stream: true,
+    openChat: false
+  }).catch(function(err) {
+    output.innerHTML = '<span class="err">[ERROR]</span> ' + escHtml(String(err));
+  });
+}
+
+function formatAIContent(text) {
+  var escaped = escHtml(text);
+  escaped = escaped.replace(/\*\*(.*?)\*\*/g, '<span style="color:var(--amber);font-weight:bold">$1</span>');
+  escaped = escaped.replace(/^(#+)\s+(.+)/gm, function(m, hashes, title) {
+    return '<span class="prompt">[' + title.toUpperCase() + ']</span>';
+  });
+  escaped = escaped.replace(/^[-•]\s/gm, '<span style="color:var(--green)">▸ </span>');
+  escaped = escaped.replace(/^\d+\.\s/gm, function(m) { return '<span style="color:var(--cyan)">' + m + '</span>'; });
+  escaped = escaped.replace(/`([^`]+)`/g, '<span style="color:var(--cyan);background:rgba(0,229,255,.08);padding:0 4px;border-radius:2px">$1</span>');
+  return escaped;
+}
+
+/* ===========================
+   UTILITIES
+   =========================== */
+function escHtml(s) {
+  var div = document.createElement('div');
+  div.appendChild(document.createTextNode(s));
+  return div.innerHTML;
+}
+
+function shakeElement(el) {
+  el.style.animation = 'none';
+  el.offsetHeight; // trigger reflow
+  el.style.animation = '';
+  el.style.borderColor = 'var(--red)';
+  el.style.transition = 'border-color .3s';
+  setTimeout(function() { el.style.borderColor = ''; }, 1500);
+}
+</script>
+</body>
+</html>
